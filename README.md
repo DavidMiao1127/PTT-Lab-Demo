@@ -5,7 +5,7 @@
 An interactive, bilingual demonstration of PTT-Lab’s annotation and research inspection workflow.
 
 - **Annotators** choose scholars and an information exposure condition, read the corresponding profiles, compare anonymous A/B texts, rate confidence, and provide reasons supported by textual evidence.
-- **Researchers** explore simulated statistics by domain, granularity, information exposure, and eight baselines, or inspect individual records, text selections, and pointer traces. The results model 24 annotators completing 17,000 judgments across 2,125 source texts in law, finance, and literature.
+- **Researchers** explore simulated statistics by domain, granularity, information exposure, and eight baselines, or inspect individual records, text selections, and pointer traces. The results model 18 annotators completing 3,415 judgments across 2,125 source texts in law, finance, and literature. Each annotator reviews about a quarter of the tasks at each granularity in their domain.
 - **Corpus exchange** supports numbered task exports and JSONL imports of generated outputs or complete pairs. Imported pairs are available in the annotator view within the same page session.
 
 ## Corpus

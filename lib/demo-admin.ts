@@ -43,15 +43,16 @@ function shuffle<T>(values: readonly T[], random: () => number) {
 }
 
 const studyDomains = [
-  { id: 'law', label: { zh: '法学', en: 'Law' }, texts: { sentence: 400, paragraph: 273, passage: 263 }, examples: ['顾承远', '沈怀川'] },
-  { id: 'economics', label: { zh: '金融', en: 'Finance' }, texts: { sentence: 300, paragraph: 183, passage: 225 }, examples: ['周闻达'] },
-  { id: 'literature', label: { zh: '文学', en: 'Literature' }, texts: { sentence: 200, paragraph: 172, passage: 109 }, examples: ['苏蘅', '叶怀青'] },
+  { id: 'law', label: { zh: '法学', en: 'Law' }, texts: { sentence: 400, paragraph: 273, passage: 263 },
+    participants: { general: 3, basic: 2, full: 3 }, examples: ['顾承远', '沈怀川'] },
+  { id: 'economics', label: { zh: '金融', en: 'Finance' }, texts: { sentence: 300, paragraph: 183, passage: 225 },
+    participants: { general: 2, basic: 2, full: 2 }, examples: ['周闻达'] },
+  { id: 'literature', label: { zh: '文学', en: 'Literature' }, texts: { sentence: 200, paragraph: 172, passage: 109 },
+    participants: { general: 1, basic: 1, full: 2 }, examples: ['苏蘅', '叶怀青'] },
 ] as const;
-const participantsPerExposure = { general: 3, basic: 2, full: 3 };
-const accuracyByExposure = { general: .58, basic: .69, full: .76 };
+const accuracyByExposure = { general: .71, basic: .83, full: .92 };
 const accuracyByLevel = { passage: .045, paragraph: 0, sentence: -.045 };
 const readingTime = { passage: 61_000, paragraph: 40_000, sentence: 24_000 };
-const participantRoles = exposureLevels.flatMap(role => Array<Exposure>(participantsPerExposure[role]).fill(role));
 const pageSize = 25;
 
 function createTrial(pair: Pair, textId: string, level: Level, method: typeof baselines[number], accuracy: number, random: () => number): Trial {
@@ -83,31 +84,47 @@ function createRound(domain: typeof studyDomains[number], role: Exposure, index:
 
 function simulateDomain(domain: typeof studyDomains[number], domainIndex: number) {
   const random = seededRandom(5901 + domainIndex * 239);
-  const participants = participantRoles.map(role => ({ role, skill: (random() - .5) * .09, trials: [] as Trial[] }));
+  const participants = exposureLevels.flatMap(role => Array.from({ length: domain.participants[role] }, () => ({
+    role, skill: (random() - .5) * .06, trials: [] as Trial[],
+  })));
+  const assignmentOrder = shuffle(participants, random);
+  const methodUsage = baselines.map(method => ({ method, count: 0 }));
   const examples: readonly string[] = domain.examples;
+  let sourcesSoFar = 0;
+  let judgmentsSoFar = 0;
 
   for (const level of granularities) {
     const pairs = basePairs.filter(pair => pair.domain === domain.id && pair.level === level && examples.includes(pair.author));
-    let methods: readonly (typeof baselines[number])[] = baselines;
-    for (let index = 0; index < domain.texts[level]; index++) {
-      const offset = index % baselines.length;
-      if (offset === 0) methods = shuffle(baselines, random);
+    const textCount = domain.texts[level];
+    sourcesSoFar += textCount;
+    // Round cumulatively and rotate participants across granularities to balance whole-question quotas.
+    const target = Math.round(sourcesSoFar * participants.length / 4);
+    const judgmentCount = target - judgmentsSoFar;
+    const textOrder = shuffle(Array.from({ length: textCount }, (_, index) => index), random);
+    for (const [position, index] of textOrder.entries()) {
+      const start = Math.floor(position * judgmentCount / textCount);
+      const end = Math.floor((position + 1) * judgmentCount / textCount);
       const textId = domain.id + '-' + level + '-' + String(index + 1).padStart(4, '0');
       const pair = pairs[index % pairs.length];
-      // Rotate each shuffled block so no method is repeated for a text, and exposure groups see a similar mix.
-      participants.forEach(({ role, skill, trials }, participantIndex) => {
-        const method = methods[(participantIndex + offset) % methods.length];
-        const accuracy = accuracyByExposure[role] + accuracyByLevel[level] + method.accuracyOffset + skill;
+      // Draw distinct methods for anyone assigned the same source, favoring methods with fewer judgments.
+      const methods = shuffle(methodUsage, random).sort((a, b) => a.count - b.count);
+      for (let slot = start; slot < end; slot++) {
+        const { role, skill, trials } = assignmentOrder[(judgmentsSoFar + slot) % participants.length];
+        const usage = methods[slot - start];
+        const { method } = usage;
+        const accuracy = Math.min(.98, accuracyByExposure[role] + accuracyByLevel[level] + method.accuracyOffset + skill);
         trials.push(createTrial(pair, textId, level, method, accuracy, random));
-      });
+        usage.count++;
+      }
     }
+    judgmentsSoFar = target;
   }
 
-  return participants.map(({ role, trials }, index) =>
-    createRound(domain, role, domainIndex * participants.length + index, shuffle(trials, random)));
+  return participants.map(({ role, trials }) => ({ domain, role, trials: shuffle(trials, random) }));
 }
 
-const rounds = studyDomains.flatMap(simulateDomain);
+const rounds = studyDomains.flatMap(simulateDomain)
+  .map(({ domain, role, trials }, index) => createRound(domain, role, index, trials));
 const roundsById = new Map(rounds.map(round => [round.session.id, round]));
 const observations = rounds.flatMap(({ session, answers }) => answers.map(answer => ({ ...answer, role: session.profile.role })));
 

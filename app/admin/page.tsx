@@ -35,8 +35,8 @@ export default function Admin() {
       <div className="section-heading"><div>
         <h1>{label('研究者复核与结果分析', 'Researcher Inspection and Result Analysis')}</h1>
         <p>{label('本页的结果、基线对比及行为记录均为模拟数据。', 'Results, baseline comparisons, and interaction records on this page are simulated.')}</p>
-        <p>{label('每条原文对应 8 种生成方法，8 位标注者各判断其中一种。每个领域有 3 位普通标注者、2 位阅读基础资料的专业人士和 3 位阅读全面资料的专业人士。',
-          'Each source text is judged by eight annotators, one per generation method. Each domain has three general annotators, two professionals with a basic profile, and three professionals with a comprehensive profile.')}</p>
+        <p>{label('每位标注者完成本领域约四分之一的句子、段落和篇章题目。每道分配到的题目只判断 8 种生成方法中的一种。',
+          'Each annotator completes about a quarter of the sentence, paragraph, and passage tasks in their domain, judging one of eight generation methods per assigned text.')}</p>
       </div></div>
       <CorpusExchange />
       <dl className="admin-stats">

@@ -51,14 +51,17 @@ function shuffle<T>(values: readonly T[], random: () => number) {
 
 const studyDomains = [
   { id: 'law', label: { zh: '法学', en: 'Law' }, texts: { sentence: 400, paragraph: 273, passage: 263 },
-    participants: { general: 8, basic: 4, full: 4 }, examples: ['顾承远', '沈怀川'] },
+    participants: { general: 8, basic: 4, full: 4 }, sentenceAccuracy: { general: .675, basic: .70, full: .805 },
+    examples: ['顾承远', '沈怀川'] },
   { id: 'economics', label: { zh: '金融', en: 'Finance' }, texts: { sentence: 300, paragraph: 183, passage: 225 },
-    participants: { general: 6, basic: 3, full: 3 }, examples: ['周闻达'] },
+    participants: { general: 6, basic: 3, full: 3 }, sentenceAccuracy: { general: .675, basic: .705, full: .715 },
+    examples: ['周闻达'] },
   { id: 'literature', label: { zh: '文学', en: 'Literature' }, texts: { sentence: 200, paragraph: 172, passage: 0 },
-    participants: { general: 4, basic: 2, full: 2 }, examples: ['苏蘅', '叶怀青'] },
+    participants: { general: 4, basic: 2, full: 2 }, sentenceAccuracy: { general: .695, basic: .70, full: .725 },
+    examples: ['苏蘅', '叶怀青'] },
 ] as const;
 const accuracyByExposure = { general: .71, basic: .83, full: .92 };
-const accuracyByLevel = { passage: .11, paragraph: 0, sentence: -.115 };
+const accuracyByLevel = { passage: .11, paragraph: 0 };
 const readingTime = { passage: 61_000, paragraph: 40_000, sentence: 24_000 };
 const pageSize = 25;
 
@@ -120,7 +123,10 @@ function simulateDomain(domain: typeof studyDomains[number], domainIndex: number
         const { role, skill, trials } = assignmentOrder[(judgmentsSoFar + slot) % participants.length];
         const usage = methods[slot - start];
         const { method } = usage;
-        const accuracy = Math.min(.98, accuracyByExposure[role] + accuracyByLevel[level] + method.accuracyOffset + skill);
+        const exposureAccuracy = level === 'sentence'
+          ? domain.sentenceAccuracy[role]
+          : accuracyByExposure[role] + accuracyByLevel[level];
+        const accuracy = Math.min(.98, exposureAccuracy + method.accuracyOffset + skill);
         trials.push(createTrial(pair, textId, level, method, accuracy, random));
         usage.count++;
       }

@@ -47,7 +47,7 @@ const studyDomains = [
     participants: { general: 3, basic: 2, full: 3 }, examples: ['顾承远', '沈怀川'] },
   { id: 'economics', label: { zh: '金融', en: 'Finance' }, texts: { sentence: 300, paragraph: 183, passage: 225 },
     participants: { general: 2, basic: 2, full: 2 }, examples: ['周闻达'] },
-  { id: 'literature', label: { zh: '文学', en: 'Literature' }, texts: { sentence: 200, paragraph: 172, passage: 109 },
+  { id: 'literature', label: { zh: '文学', en: 'Literature' }, texts: { sentence: 200, paragraph: 172, passage: 0 },
     participants: { general: 1, basic: 1, full: 2 }, examples: ['苏蘅', '叶怀青'] },
 ] as const;
 const accuracyByExposure = { general: .71, basic: .83, full: .92 };
@@ -94,8 +94,9 @@ function simulateDomain(domain: typeof studyDomains[number], domainIndex: number
   let judgmentsSoFar = 0;
 
   for (const level of granularities) {
-    const pairs = basePairs.filter(pair => pair.domain === domain.id && pair.level === level && examples.includes(pair.author));
     const textCount = domain.texts[level];
+    if (textCount === 0) continue;
+    const pairs = basePairs.filter(pair => pair.domain === domain.id && pair.level === level && examples.includes(pair.author));
     sourcesSoFar += textCount;
     // Round cumulatively and rotate participants across granularities to balance whole-question quotas.
     const target = Math.round(sourcesSoFar * participants.length / 4);

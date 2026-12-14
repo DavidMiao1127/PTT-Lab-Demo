@@ -44,11 +44,11 @@ function shuffle<T>(values: readonly T[], random: () => number) {
 
 const studyDomains = [
   { id: 'law', label: { zh: '法学', en: 'Law' }, texts: { sentence: 400, paragraph: 273, passage: 263 },
-    participants: { general: 3, basic: 2, full: 3 }, examples: ['顾承远', '沈怀川'] },
+    participants: { general: 4, basic: 2, full: 2 }, examples: ['顾承远', '沈怀川'] },
   { id: 'economics', label: { zh: '金融', en: 'Finance' }, texts: { sentence: 300, paragraph: 183, passage: 225 },
-    participants: { general: 2, basic: 2, full: 2 }, examples: ['周闻达'] },
+    participants: { general: 3, basic: 1, full: 2 }, examples: ['周闻达'] },
   { id: 'literature', label: { zh: '文学', en: 'Literature' }, texts: { sentence: 200, paragraph: 172, passage: 0 },
-    participants: { general: 1, basic: 1, full: 2 }, examples: ['苏蘅', '叶怀青'] },
+    participants: { general: 2, basic: 1, full: 1 }, examples: ['苏蘅', '叶怀青'] },
 ] as const;
 const accuracyByExposure = { general: .71, basic: .83, full: .92 };
 const accuracyByLevel = { passage: .045, paragraph: 0, sentence: -.045 };
@@ -60,7 +60,7 @@ function createTrial(pair: Pair, textId: string, level: Level, method: typeof ba
   const real: Side = random() < .5 ? 'A' : 'B';
   const choice = correct ? real : real === 'A' ? 'B' : 'A';
   const confidence = Math.max(1, Math.min(5, Math.round(
-    2.8 + (correct ? .65 : -.15) + (accuracy - .6) + (random() - .5) * 2.6,
+    3.35 + (correct ? .65 : -.15) + (accuracy - .6) + (random() - .5) * 2.6,
   )));
   const active_ms = Math.round(readingTime[level] * (.55 + random()));
   return { pair, answer: {

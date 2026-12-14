@@ -41,17 +41,48 @@ export default function AnnotationStatistics() {
   ];
 
   return <div className="statistic-groups">
+    <section className="statistic-group statistic-domain">
+      <table>
+        <caption>{label('各领域标注量', 'Annotation volume by domain')}</caption>
+        <thead><tr>
+          <th scope="col">{label('领域', 'Domain')}</th>
+          <th scope="col">{label('句子补全', 'Sentence')}</th>
+          <th scope="col">{label('段落补全', 'Paragraph')}</th>
+          <th scope="col">{label('篇章生成', 'Passage')}</th>
+          <th scope="col">{label('原文数', 'Source texts')}</th>
+          <th scope="col">{label('专业人士', 'Professionals')}</th>
+          <th scope="col">{label('普通标注者', 'General annotators')}</th>
+          <th scope="col">{label('已完成判断', 'Completed judgments')}</th>
+        </tr></thead>
+        <tbody>{adminStatistics.domains.map(row => <tr key={row.id}>
+          <th scope="row">{row.label[language]}</th>
+          {[row.texts.sentence, row.texts.paragraph, row.texts.passage, row.sources, row.professional, row.general, row.count]
+            .map((value, index) => <td key={index}>{formats.count.format(value)}</td>)}
+        </tr>)}</tbody>
+        <tfoot><tr>
+          <th scope="row">{label('合计', 'Total')}</th>
+          {(['sentence', 'paragraph', 'passage'] as const).map(level => <td key={level}>
+            {formats.count.format(adminStatistics.domains.reduce((sum, row) => sum + row.texts[level], 0))}
+          </td>)}
+          {(['sources', 'professional', 'general', 'count'] as const).map(key => <td key={key}>
+            {formats.count.format(adminStatistics.domains.reduce((sum, row) => sum + row[key], 0))}
+          </td>)}
+        </tr></tfoot>
+      </table>
+    </section>
     {sections.map(({ title, rows }) => <section key={title} className="statistic-group">
       <table>
         <caption>{title}</caption>
         <thead><tr>
           <th scope="col">{label('分组', 'Group')}</th>
+          {'participants' in rows[0] && <th scope="col">{label('人数', 'Annotators')}</th>}
           <th scope="col">{label('判断数', 'Judgments')}</th>
           <th scope="col">{label('准确率', 'Accuracy')}</th>
           <th scope="col">{label('平均信心（1–5）', 'Avg. confidence (1–5)')}</th>
         </tr></thead>
         <tbody>{rows.map(row => <tr key={row.id}>
           <th scope="row">{row.label}</th>
+          {'participants' in row && <td>{formats.count.format(row.participants)}</td>}
           <td>{formats.count.format(row.count)}</td>
           <td>{formats.percent.format(row.accuracy)}</td>
           <td>{formats.confidence.format(row.confidence)}</td>

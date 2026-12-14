@@ -55,7 +55,8 @@
   border-radius: 11px;
   background: #fff;
 }
-.statistic-group:last-child { grid-column: 1 / -1; }
+.statistic-domain, .statistic-group:last-child { grid-column: 1 / -1; }
+.statistic-domain table { min-width: 740px; }
 .statistic-group table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .statistic-group caption {
   padding: 16px;
@@ -69,6 +70,8 @@
 .statistic-group tbody th { font-weight: 500; }
 .statistic-group tbody td { color: #36553d; font-variant-numeric: tabular-nums; }
 .statistic-group tbody tr + tr { border-top: 1px solid #e8eee4; }
+.statistic-group tfoot { border-top: 1px solid #e8eee4; background: #f6f8f3; }
+.statistic-group tfoot td { font-weight: 600; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 900px) {
   .statistic-groups { grid-template-columns: 1fr; }

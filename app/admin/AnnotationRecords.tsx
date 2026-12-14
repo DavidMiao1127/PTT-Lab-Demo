@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { useLanguage } from '../Language';
-import { baselines, getAdminData, getAdminDetail } from '../../lib/demo-admin';
-import { domains, peerNames } from '../../lib/study';
+import { adminStatistics, baselines, getAdminData, getAdminDetail } from '../../lib/demo-admin';
 import { exposureLabels, useStatisticFormats } from './AnnotationStatistics';
 
 function download(data: unknown, filename: string) {
@@ -80,12 +79,12 @@ function AnnotationDetail({ detail, pairId, onSelectPair }: {
     <select value={pairId} aria-label={language === 'en' ? 'Select a judgment' : '选择判断记录'}
       onChange={event => onSelectPair(event.target.value)}>
       {detail.answers.map((answer, index) => <option key={answer.pair_id} value={answer.pair_id}>
-        {String(index + 1).padStart(2, '0')} · {baselines.find(method => method.id === answer.baseline)?.label} · {answer.choice} / {answer.confidence}
+        {String(index + 1).padStart(2, '0')} · {answer.text_id} · {baselines.find(method => method.id === answer.baseline)?.label} · {answer.choice} / {answer.confidence}
       </option>)}
     </select>
     <div className="selection-records">
       <h3>{t('文本选中停留记录')}</h3>
-      <p>{t('仅作为判断依据的复核线索，不直接推断重要性。')}</p>
+      <p>{language === 'en' ? 'The excerpts below are examples from the demo corpus.' : '以下文本选区使用演示题库中的示例片段。'}</p>
       {selections.map(({ dwell }) => <article key={dwell.id} className={dwell.id === selectionId ? 'active' : ''}>
         <div>
           <b>{t('文本 ')}{dwell.side}</b>
@@ -118,10 +117,9 @@ export default function AnnotationRecords() {
   const formats = useStatisticFormats();
   const data = getAdminData(page);
 
-  function inspect(id: string, selectedPair?: string) {
-    const pair = selectedPair || getAdminDetail(id).answers[0].pair_id;
-    setPairId(pair);
-    setDetail(getAdminDetail(id, pair));
+  function inspect(id: string, selectedPair: string) {
+    setPairId(selectedPair);
+    setDetail(getAdminDetail(id, selectedPair));
   }
 
   function changePage(next: number) {
@@ -143,19 +141,21 @@ export default function AnnotationRecords() {
         <th key={heading} scope="col">{t(heading)}</th>)}</tr></thead>
       <tbody>{data.records.map(record => {
         const { profile, answers, statistics } = record;
-        const domain = domains.find(domain => domain.id === profile.domain);
+        const domain = adminStatistics.domains.find(domain => domain.id === profile.domain);
+        const role = profile.professional
+          ? (language === 'en' ? 'Professional' : '专业人士')
+          : (language === 'en' ? 'General annotator' : '普通标注者');
         const minutes = Math.round(answers.reduce((total, answer) => total + answer.active_ms, 0) / 60_000);
         return <tr key={record.id}>
           <td><b>{language === 'en' ? 'Demo participant' : '示例参与者'}</b><small>{record.id}</small></td>
-          <td>{t(peerNames[profile.peer])} · {t(domain?.name || profile.domain)}
+          <td>{role} · {domain?.label[language]}
             <small>{t(exposureLabels[profile.role])}</small>
-            <small>{t(profile.author)}{profile.familiarity && <> {t(' · 熟悉度 ')}{profile.familiarity}/5</>}</small>
           </td>
           <td>{t('已完成')}<small>{answers.length} / {record.items.length} {t(' 题')}</small></td>
           <td>{formats.percent.format(statistics.accuracy)}</td>
           <td>{minutes} {t(' 分钟')}</td>
           <td className="flags">{t('文本选中停留记录')}<small>{t('仅供人工复核')}</small></td>
-          <td><button type="button" className="text-button" onClick={() => inspect(record.id)}>{t('查看记录')}</button></td>
+          <td><button type="button" className="text-button" onClick={() => inspect(record.id, answers[0].pair_id)}>{t('查看记录')}</button></td>
         </tr>;
       })}</tbody>
     </table></div>

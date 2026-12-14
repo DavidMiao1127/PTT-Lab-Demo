@@ -18,8 +18,8 @@ export type Exposure = typeof exposureLevels[number];
 type Baseline = typeof baselines[number]['id'];
 type Side = 'A' | 'B';
 type Answer = {
-  pair_id: string; real: Side; choice: Side; correct: boolean; confidence: number;
-  active_ms: number; author: string; baseline: Baseline; level: Level;
+  text_id: string; pair_id: string; example_pair_id: string; real: Side; choice: Side;
+  correct: boolean; confidence: number; active_ms: number; baseline: Baseline; level: Level;
 };
 type Trial = { pair: Pair; answer: Answer };
 type Point = { type: 'move' | 'click'; t: number; x: number; y: number; w: number; h: number };
@@ -42,62 +42,72 @@ function shuffle<T>(values: readonly T[], random: () => number) {
   return result;
 }
 
-const domains = [...new Set(basePairs.map(pair => pair.domain))];
-const authorsByDomain = new Map(domains.map(domain => [
-  domain, [...new Set(basePairs.filter(pair => pair.domain === domain).map(pair => pair.author))],
-]));
-const pairsByAuthor = new Map([...authorsByDomain.values()].flat().map(author => [
-  author, Object.fromEntries(granularities.map(level => [
-    level, basePairs.filter(pair => pair.author === author && pair.level === level),
-  ])),
-]));
-const peerGroups = ['small', 'large', 'cross'];
+const studyDomains = [
+  { id: 'law', label: { zh: '法学', en: 'Law' }, texts: { sentence: 400, paragraph: 273, passage: 263 }, examples: ['顾承远', '沈怀川'] },
+  { id: 'economics', label: { zh: '金融', en: 'Finance' }, texts: { sentence: 300, paragraph: 183, passage: 225 }, examples: ['周闻达'] },
+  { id: 'literature', label: { zh: '文学', en: 'Literature' }, texts: { sentence: 200, paragraph: 172, passage: 109 }, examples: ['苏蘅', '叶怀青'] },
+] as const;
+const participantsPerExposure = { general: 3, basic: 2, full: 3 };
+const accuracyByExposure = { general: .58, basic: .69, full: .76 };
+const accuracyByLevel = { passage: .045, paragraph: 0, sentence: -.045 };
+const readingTime = { passage: 61_000, paragraph: 40_000, sentence: 24_000 };
+const participantRoles = exposureLevels.flatMap(role => Array<Exposure>(participantsPerExposure[role]).fill(role));
 const pageSize = 25;
-const roundCount = 162;
 
-function createRound(index: number) {
-  const random = seededRandom(5901 + index * 239);
-  const role = exposureLevels[index % exposureLevels.length];
-  const domain = domains[index % domains.length];
-  const authors = authorsByDomain.get(domain)!;
-  const author = authors[Math.floor(index / domains.length) % authors.length];
-  const skill = (random() - .5) * .22;
-  const created_at = Date.UTC(2026, 10, 16, 12) - index * 14 * 60_000;
-  const profile = {
-    author, domain, role,
-    peer: role === 'general' ? 'pending' : peerGroups[Math.floor(index / 3) % peerGroups.length],
-    familiarity: role === 'general' ? null : 2 + index % 4,
-  };
+function createTrial(pair: Pair, textId: string, level: Level, method: typeof baselines[number], accuracy: number, random: () => number): Trial {
+  const correct = random() < accuracy;
+  const real: Side = random() < .5 ? 'A' : 'B';
+  const choice = correct ? real : real === 'A' ? 'B' : 'A';
+  const confidence = Math.max(1, Math.min(5, Math.round(
+    2.8 + (correct ? .65 : -.15) + (accuracy - .6) + (random() - .5) * 2.6,
+  )));
+  const active_ms = Math.round(readingTime[level] * (.55 + random()));
+  return { pair, answer: {
+    text_id: textId, pair_id: textId + '-' + method.id, example_pair_id: pair.id,
+    real, choice, correct, confidence, active_ms, baseline: method.id, level,
+  } };
+}
 
-  // Each round provides one observation for every granularity × baseline cell.
-  const trials = shuffle(granularities.flatMap((level, levelIndex) => {
-    const pairs = shuffle(pairsByAuthor.get(author)![level], random);
-    return baselines.map(({ id: baseline, accuracyOffset }, methodIndex): Trial => {
-      const pair = pairs[methodIndex];
-      const accuracy = .65 + [.04, 0, -.07][levelIndex]
-        + [-.055, .005, .065][index % exposureLevels.length]
-        + accuracyOffset + skill;
-      const correct = random() < accuracy;
-      const real: Side = random() < .5 ? 'A' : 'B';
-      const choice = correct ? real : real === 'A' ? 'B' : 'A';
-      const confidence = Math.max(1, Math.min(5, Math.round(
-        2.8 + (correct ? .65 : -.15) + (accuracy - .6) + (random() - .5) * 2.6,
-      )));
-      const active_ms = Math.round([61_000, 40_000, 24_000][levelIndex] * (.55 + random()));
-      return { pair, answer: { pair_id: pair.id, real, choice, correct, confidence, active_ms, author, baseline, level } };
-    });
-  }), random);
+function createRound(domain: typeof studyDomains[number], role: Exposure, index: number, trials: Trial[]) {
   const answers = trials.map(trial => trial.answer);
   const elapsed = answers.reduce((sum, answer) => sum + answer.active_ms, 0);
+  const created_at = Date.UTC(2026, 10, 16, 12) - index * 14 * 60_000;
   const session = {
-    id: 'round-' + String(index + 1).padStart(3, '0'), profile, status: 'complete' as const,
-    items: trials.map(({ pair, answer }) => ({ id: pair.id, flip: pair.real !== answer.real })),
+    id: 'round-' + String(index + 1).padStart(3, '0'),
+    profile: { domain: domain.id, role, professional: role !== 'general' }, status: 'complete' as const,
+    items: trials.map(({ pair, answer }) => ({ id: answer.pair_id, flip: pair.real !== answer.real })),
     created_at, completed_at: created_at + elapsed,
   };
   return { session, trials, answers };
 }
 
-const rounds = Array.from({ length: roundCount }, (_, index) => createRound(index));
+function simulateDomain(domain: typeof studyDomains[number], domainIndex: number) {
+  const random = seededRandom(5901 + domainIndex * 239);
+  const participants = participantRoles.map(role => ({ role, skill: (random() - .5) * .09, trials: [] as Trial[] }));
+  const examples: readonly string[] = domain.examples;
+
+  for (const level of granularities) {
+    const pairs = basePairs.filter(pair => pair.domain === domain.id && pair.level === level && examples.includes(pair.author));
+    let methods: readonly (typeof baselines[number])[] = baselines;
+    for (let index = 0; index < domain.texts[level]; index++) {
+      const offset = index % baselines.length;
+      if (offset === 0) methods = shuffle(baselines, random);
+      const textId = domain.id + '-' + level + '-' + String(index + 1).padStart(4, '0');
+      const pair = pairs[index % pairs.length];
+      // Rotate each shuffled block so no method is repeated for a text, and exposure groups see a similar mix.
+      participants.forEach(({ role, skill, trials }, participantIndex) => {
+        const method = methods[(participantIndex + offset) % methods.length];
+        const accuracy = accuracyByExposure[role] + accuracyByLevel[level] + method.accuracyOffset + skill;
+        trials.push(createTrial(pair, textId, level, method, accuracy, random));
+      });
+    }
+  }
+
+  return participants.map(({ role, trials }, index) =>
+    createRound(domain, role, domainIndex * participants.length + index, shuffle(trials, random)));
+}
+
+const rounds = studyDomains.flatMap(simulateDomain);
 const roundsById = new Map(rounds.map(round => [round.session.id, round]));
 const observations = rounds.flatMap(({ session, answers }) => answers.map(answer => ({ ...answer, role: session.profile.role })));
 
@@ -113,8 +123,20 @@ function summarize(answers: readonly Answer[]) {
 export const adminStatistics = {
   rounds: rounds.length,
   overall: summarize(observations),
+  domains: studyDomains.map(({ id, label, texts }) => {
+    const participants = rounds.filter(round => round.session.profile.domain === id);
+    return {
+      id, label, texts, sources: granularities.reduce((sum, level) => sum + texts[level], 0),
+      general: participants.filter(round => !round.session.profile.professional).length,
+      professional: participants.filter(round => round.session.profile.professional).length,
+      ...summarize(participants.flatMap(round => round.answers)),
+    };
+  }),
   granularity: granularities.map(id => ({ id, ...summarize(observations.filter(answer => answer.level === id)) })),
-  exposure: exposureLevels.map(id => ({ id, ...summarize(observations.filter(answer => answer.role === id)) })),
+  exposure: exposureLevels.map(id => ({
+    id, participants: rounds.filter(round => round.session.profile.role === id).length,
+    ...summarize(observations.filter(answer => answer.role === id)),
+  })),
   baseline: baselines.map(({ id, label }) => ({ id, label, ...summarize(observations.filter(answer => answer.baseline === id)) })),
 };
 
@@ -143,8 +165,8 @@ export function getAdminDetail(id: string, selectedPair?: string) {
     return visit;
   });
 
-  const evidence = round.trials.slice(0, 2).map(({ pair, answer }, index) => ({
-    id: id + '-evidence-' + index, pair_id: pair.id,
+  const evidence = round.trials.slice(0, Math.ceil(round.trials.length * .1)).map(({ pair, answer }, index) => ({
+    id: id + '-evidence-' + index, pair_id: answer.pair_id,
     payload: {
       factors: ['语言风格：句法与段落节奏'],
       reason: 'The selected span and its connection to the surrounding text informed this simulated judgment.',
@@ -152,7 +174,7 @@ export function getAdminDetail(id: string, selectedPair?: string) {
     },
   }));
   const events = round.trials.flatMap(({ pair, answer }, index) => {
-    if (selectedPair && pair.id !== selectedPair) return [];
+    if (selectedPair && answer.pair_id !== selectedPair) return [];
     const start = visits[index].opened_at + 1200;
     const w = 1280, h = 800;
     const coordinates = [[210, 135], [315, 192], [440, 265], [500, 310], [540, 312], [553, 350], [589, 400], [720, 520], [860, 630]];
@@ -169,7 +191,7 @@ export function getAdminDetail(id: string, selectedPair?: string) {
         ...evidenceText(pair, answer), rects: [{ x: 420, y: 263, width: 260, height: 42 }],
       },
     };
-    return [{ pair_id: pair.id, payload: [...points, dwell] }];
+    return [{ pair_id: answer.pair_id, payload: [...points, dwell] }];
   });
 
   return { session: round.session, answers: round.answers, evidence, visits, events, eventTotal: events.length, simulated: true };

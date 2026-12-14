@@ -12,16 +12,23 @@ export const baselines = [
   { id: 'B8', label: 'User-specific LoRA', accuracyOffset: -.065 },
   { id: 'B9', label: 'User embedding', accuracyOffset: -.05 },
 ] as const;
+export const backbones = [
+  { id: 'deepseek-v4.1-flash', label: 'DeepSeek-V4.1-Flash' },
+  { id: 'qwen3.8-flash', label: 'Qwen3.8-Flash' },
+  { id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol' },
+] as const;
 
 export type Level = typeof granularities[number];
 export type Exposure = typeof exposureLevels[number];
 type Baseline = typeof baselines[number]['id'];
+type Backbone = typeof backbones[number]['id'];
 type Side = 'A' | 'B';
 type Answer = {
   text_id: string; pair_id: string; example_pair_id: string; real: Side; choice: Side;
-  correct: boolean; confidence: number; active_ms: number; baseline: Baseline; level: Level;
+  correct: boolean; confidence: number; active_ms: number; baseline: Baseline; backbone: Backbone; level: Level;
 };
 type Trial = { pair: Pair; answer: Answer };
+type TrialDraft = { pair: Pair; answer: Omit<Answer, 'backbone'> };
 type Point = { type: 'move' | 'click'; t: number; x: number; y: number; w: number; h: number };
 
 function seededRandom(seed: number) {
@@ -44,18 +51,18 @@ function shuffle<T>(values: readonly T[], random: () => number) {
 
 const studyDomains = [
   { id: 'law', label: { zh: '法学', en: 'Law' }, texts: { sentence: 400, paragraph: 273, passage: 263 },
-    participants: { general: 4, basic: 2, full: 2 }, examples: ['顾承远', '沈怀川'] },
+    participants: { general: 8, basic: 4, full: 4 }, examples: ['顾承远', '沈怀川'] },
   { id: 'economics', label: { zh: '金融', en: 'Finance' }, texts: { sentence: 300, paragraph: 183, passage: 225 },
-    participants: { general: 3, basic: 1, full: 2 }, examples: ['周闻达'] },
+    participants: { general: 6, basic: 3, full: 3 }, examples: ['周闻达'] },
   { id: 'literature', label: { zh: '文学', en: 'Literature' }, texts: { sentence: 200, paragraph: 172, passage: 0 },
-    participants: { general: 2, basic: 1, full: 1 }, examples: ['苏蘅', '叶怀青'] },
+    participants: { general: 4, basic: 2, full: 2 }, examples: ['苏蘅', '叶怀青'] },
 ] as const;
 const accuracyByExposure = { general: .71, basic: .83, full: .92 };
 const accuracyByLevel = { passage: .045, paragraph: 0, sentence: -.045 };
 const readingTime = { passage: 61_000, paragraph: 40_000, sentence: 24_000 };
 const pageSize = 25;
 
-function createTrial(pair: Pair, textId: string, level: Level, method: typeof baselines[number], accuracy: number, random: () => number): Trial {
+function createTrial(pair: Pair, textId: string, level: Level, method: typeof baselines[number], accuracy: number, random: () => number): TrialDraft {
   const correct = random() < accuracy;
   const real: Side = random() < .5 ? 'A' : 'B';
   const choice = correct ? real : real === 'A' ? 'B' : 'A';
@@ -85,7 +92,7 @@ function createRound(domain: typeof studyDomains[number], role: Exposure, index:
 function simulateDomain(domain: typeof studyDomains[number], domainIndex: number) {
   const random = seededRandom(5901 + domainIndex * 239);
   const participants = exposureLevels.flatMap(role => Array.from({ length: domain.participants[role] }, () => ({
-    role, skill: (random() - .5) * .06, trials: [] as Trial[],
+    role, skill: (random() - .5) * .06, trials: [] as TrialDraft[],
   })));
   const assignmentOrder = shuffle(participants, random);
   const methodUsage = baselines.map(method => ({ method, count: 0 }));
@@ -121,7 +128,26 @@ function simulateDomain(domain: typeof studyDomains[number], domainIndex: number
     judgmentsSoFar = target;
   }
 
-  return participants.map(({ role, trials }) => ({ domain, role, trials: shuffle(trials, random) }));
+  const backboneUsage = Object.fromEntries(baselines.map(({ id }) => [id,
+    Object.fromEntries(backbones.map(({ id }) => [id, 0])),
+  ]));
+  return participants.map(({ role, trials }) => {
+    // One trial per backbone in each block keeps every annotator's mix balanced.
+    // Group trials by baseline and favor the least-used backbone when a block spans methods.
+    trials.sort((a, b) => a.answer.baseline.localeCompare(b.answer.baseline));
+    const assigned: Trial[] = [];
+    for (let index = 0; index < trials.length; index += backbones.length) {
+      const available = shuffle(backbones, random);
+      for (const { pair, answer } of trials.slice(index, index + backbones.length)) {
+        const usage = backboneUsage[answer.baseline];
+        available.sort((a, b) => usage[a.id] - usage[b.id]);
+        const backbone = available.shift()!.id;
+        usage[backbone]++;
+        assigned.push({ pair, answer: { ...answer, backbone, pair_id: answer.pair_id + '-' + backbone } });
+      }
+    }
+    return { domain, role, trials: shuffle(assigned, random) };
+  });
 }
 
 const rounds = studyDomains.flatMap(simulateDomain)
@@ -156,6 +182,7 @@ export const adminStatistics = {
     ...summarize(observations.filter(answer => answer.role === id)),
   })),
   baseline: baselines.map(({ id, label }) => ({ id, label, ...summarize(observations.filter(answer => answer.baseline === id)) })),
+  backbone: backbones.map(({ id, label }) => ({ id, label, ...summarize(observations.filter(answer => answer.backbone === id)) })),
 };
 
 export function getAdminData(page = 0) {

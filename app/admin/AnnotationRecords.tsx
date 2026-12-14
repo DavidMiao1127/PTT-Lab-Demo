@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { useLanguage } from '../Language';
-import { adminStatistics, baselines, getAdminData, getAdminDetail } from '../../lib/demo-admin';
+import { adminStatistics, backbones, baselines, getAdminData, getAdminDetail } from '../../lib/demo-admin';
 import { exposureLabels, useStatisticFormats } from './AnnotationStatistics';
 
 function download(data: unknown, filename: string) {
@@ -78,9 +78,13 @@ function AnnotationDetail({ detail, pairId, onSelectPair }: {
     </div>
     <select value={pairId} aria-label={language === 'en' ? 'Select a judgment' : '选择判断记录'}
       onChange={event => onSelectPair(event.target.value)}>
-      {detail.answers.map((answer, index) => <option key={answer.pair_id} value={answer.pair_id}>
-        {String(index + 1).padStart(2, '0')} · {answer.text_id} · {baselines.find(method => method.id === answer.baseline)?.label} · {answer.choice} / {answer.confidence}
-      </option>)}
+      {detail.answers.map((answer, index) => {
+        const baseline = baselines.find(method => method.id === answer.baseline)?.label;
+        const backbone = backbones.find(model => model.id === answer.backbone)?.label;
+        return <option key={answer.pair_id} value={answer.pair_id}>
+          {String(index + 1).padStart(2, '0')} · {answer.text_id} · {baseline} · {backbone} · {answer.choice} / {answer.confidence}
+        </option>;
+      })}
     </select>
     <div className="selection-records">
       <h3>{t('文本选中停留记录')}</h3>

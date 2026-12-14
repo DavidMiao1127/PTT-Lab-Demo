@@ -38,6 +38,10 @@ export default function AnnotationStatistics() {
       title: label('按生成基线', 'By baseline'),
       rows: adminStatistics.baseline,
     },
+    {
+      title: label('按骨干模型', 'By backbone'),
+      rows: adminStatistics.backbone,
+    },
   ];
 
   return <div className="statistic-groups">

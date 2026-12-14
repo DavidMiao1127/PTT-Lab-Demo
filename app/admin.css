@@ -46,6 +46,7 @@
 .statistic-groups {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 18px;
 }
 .statistic-group {
@@ -55,7 +56,7 @@
   border-radius: 11px;
   background: #fff;
 }
-.statistic-domain, .statistic-group:last-child { grid-column: 1 / -1; }
+.statistic-domain { grid-column: 1 / -1; }
 .statistic-domain table { min-width: 740px; }
 .statistic-group table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .statistic-group caption {

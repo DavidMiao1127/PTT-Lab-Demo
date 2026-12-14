@@ -58,7 +58,7 @@ const studyDomains = [
     participants: { general: 4, basic: 2, full: 2 }, examples: ['苏蘅', '叶怀青'] },
 ] as const;
 const accuracyByExposure = { general: .71, basic: .83, full: .92 };
-const accuracyByLevel = { passage: .045, paragraph: 0, sentence: -.045 };
+const accuracyByLevel = { passage: .11, paragraph: 0, sentence: -.115 };
 const readingTime = { passage: 61_000, paragraph: 40_000, sentence: 24_000 };
 const pageSize = 25;
 
